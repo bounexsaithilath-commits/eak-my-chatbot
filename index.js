@@ -5,13 +5,13 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// ====== ຕັ້ງຄ່າຂໍ້ມູນຮ້ານຄ້າ & ທະນາຄານລາວ ======
+// ====== ຕັ້ງຄ່າຂໍ້ມູນຮ້ານຄ້າ & ທະນາຄານລາວ (ຄົງຄ່າຕົວຢ່າງໄວ້ກ່ອນ) ======
 const SHOP_INFO = {
   name: 'Eak Shop Online',
   bankName: 'ທະນາຄານການຄ້າຕ່າງປະເທດລາວ (BCEL)',
   accountName: 'ຊື່ບັນຊີຂອງທ່ານ',
   accountNo: '010-12-00-XXXXXXXX-001',
-  shippingFee: 20000, // ກີບ (LAK)
+  shippingNote: 'ຈ່າຍຄ່າຂົນສົ່ງປາຍທາງເອງ',
   paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || ''
 };
 
@@ -41,7 +41,7 @@ app.get('/orders', (req, res) => {
   res.json(orders);
 });
 
-// ຮັບຄຳສັ່ງ CF + ລວມລາຄາອັດຕະໂນມັດ
+// ຮັບຄຳສັ່ງ CF + ລວມລາຄາສິນຄ້າ (ບໍ່ມີຄ່າສົ່ງ)
 app.post('/chat', (req, res) => {
   const user = (req.body.user || 'ລູກຄ້າ').trim();
   const message = (req.body.message || '').trim();
@@ -57,8 +57,7 @@ app.post('/chat', (req, res) => {
   if (product.stock < qty) return res.json({ reply: `ສິນຄ້າ ${code} ຄົງເຫຼືອບໍ່ພໍ (ເຫຼືອ ${product.stock} ອັນ)` });
 
   product.stock -= qty;
-  const subtotal = product.price * qty;
-  const total = subtotal + SHOP_INFO.shippingFee;
+  const total = product.price * qty;
   const orderId = orders.length + 1;
 
   const newOrder = {
@@ -68,9 +67,8 @@ app.post('/chat', (req, res) => {
     name: product.name,
     price: product.price,
     qty,
-    subtotal,
-    shippingFee: SHOP_INFO.shippingFee,
     total,
+    shippingNote: SHOP_INFO.shippingNote,
     status: 'ລໍຖ້າຊຳລະເງິນ',
     phone: '',
     address: '',
@@ -85,7 +83,7 @@ app.post('/chat', (req, res) => {
 
   const host = req.protocol + '://' + req.get('host');
   res.json({
-    reply: `ຮັບອໍເດີ້ #${orderId} ແລ້ວ: ${code} x ${qty} ຍອດລວມ ${total.toLocaleString()} ກີບ\nສະແກນ QR ແລະ ອັບໂຫຼດສະລິບໄດ້ທີ່: ${host}/order/${orderId}`,
+    reply: `ຮັບອໍເດີ້ #${orderId} ແລ້ວ: ${code} x ${qty} ຍອດລວມ ${total.toLocaleString()} ກີບ (${SHOP_INFO.shippingNote})\nສະແກນ QR ແລະ ອັບໂຫຼດສະລິບໄດ້ທີ່: ${host}/order/${orderId}`,
     order: newOrder
   });
 });
@@ -136,7 +134,7 @@ app.get('/order/:id', async (req, res) => {
         <div class="row"><strong>ສິນຄ້າ:</strong> <span>[${escapeHtml(order.code)}] ${escapeHtml(order.name)}</span></div>
         <div class="row"><span>ລາຄາຕໍ່ອັນ:</span> <span>${order.price.toLocaleString()} ກີບ</span></div>
         <div class="row"><span>ຈຳນວນ:</span> <span>${order.qty} ອັນ</span></div>
-        <div class="row"><span>ຄ່າຈັດສົ່ງ:</span> <span>${order.shippingFee.toLocaleString()} ກີບ</span></div>
+        <div class="row"><span>ຄ່າຈັດສົ່ງ:</span> <span>${escapeHtml(SHOP_INFO.shippingNote)}</span></div>
         <div class="total-box"><span>ຍອດລວມສຸດທິ:</span> <span>${order.total.toLocaleString()} ກີບ</span></div>
       </div>
 
@@ -146,7 +144,7 @@ app.get('/order/:id', async (req, res) => {
         <div style="font-size:13px; line-height:1.6;">
           <strong>${escapeHtml(SHOP_INFO.bankName)}</strong><br>
           ຊື່ບັນຊີ: ${escapeHtml(SHOP_INFO.accountName)} | ເລກບັນຊີ: <strong>${escapeHtml(SHOP_INFO.accountNo)}</strong><br>
-          <span style="color:#64748b;">* ຖ້າໃຊ້ LAO QR ແທ້ ໃຫ້ກວດສອບຍອດ ${order.total.toLocaleString()} ກີບ ກ່ອນກົດໂອນ</span>
+          <span style="color:#64748b;">* ກວດສອບຍອດ ${order.total.toLocaleString()} ກີບ ກ່ອນກົດໂອນ (${escapeHtml(SHOP_INFO.shippingNote)})</span>
         </div>
       </div>
 
@@ -216,7 +214,7 @@ app.post('/confirm-order/:id', (req, res) => {
   res.send(`
     <div style="font-family:'Noto Sans Lao',Tahoma,sans-serif; max-width:460px; margin:40px auto; text-align:center; padding:24px; border:1px solid #e2e8f0; border-radius:12px;">
       <h2 style="color:#16a34a;">ບັນທຶກສະລິບ ແລະ ທີ່ຢູ່ສຳເລັດ!</h2>
-      <p>ອໍເດີ້ <strong>#CF-${order.id}</strong> ຍອດລວມ <strong>${order.total.toLocaleString()} ກີບ</strong></p>
+      <p>ອໍເດີ້ <strong>#CF-${order.id}</strong> ຍອດລວມ <strong>${order.total.toLocaleString()} ກີບ</strong> (${escapeHtml(SHOP_INFO.shippingNote)})</p>
       <p style="font-size:14px; color:#334155; text-align:left; background:#f8fafc; padding:12px; border-radius:8px;">
         <strong>ຜູ້ຮັບ:</strong> ${escapeHtml(order.user)}<br>
         <strong>ເບີໂທ:</strong> ${escapeHtml(order.phone || '-')}<br>
